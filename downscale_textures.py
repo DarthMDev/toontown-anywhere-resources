@@ -6,7 +6,10 @@ screen stay at full size (KEEP_FULL below). Alpha companions (name_a.rgb) follow
 their picture, so the pair keeps matching sizes. Everything else in a pack (models, sounds, DNA)
 is copied as it is, in the same order, with the same compression.
 
-    python downscale_textures.py <folder with the full-size packs> <output folder>
+    python downscale_textures.py <folder with the full-size packs> <output folder> [<folder with the original packs>]
+
+With the third argument, any texture that was already over 256 px in the original packs is put back
+exactly as it was in the original (so nothing the original game shipped large is shrunk).
 
 The output folder gets the same file names. Run it on the full-size packs; running it on its own
 output changes nothing.
@@ -72,14 +75,28 @@ def shrink(name, data):
     return buf.getvalue()
 
 
-def convert(src, dst):
+def original_big(orig, name):
+    """The original file's bytes if it was over MAX_SIDE px there, else None."""
+    if orig is None or name not in orig.namelist() or os.path.splitext(name)[1].lower() not in EXTS:
+        return None
+    data = orig.read(name)
+    try:
+        im = Image.open(io.BytesIO(data))
+        return data if max(im.size) > MAX_SIDE else None
+    except Exception:
+        return None
+
+
+def convert(src, dst, orig_path=None):
     changed = total = 0
+    orig = zipfile.ZipFile(orig_path) if orig_path and os.path.exists(orig_path) else None
     with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
         for info in zin.infolist():
             data = zin.read(info.filename)
             total += 1
-            if not info.is_dir():
-                new = shrink(info.filename, data)
+            if not info.is_dir() and not keep_full(info.filename):
+                back = original_big(orig, info.filename)
+                new = back if back is not None else shrink(info.filename, data)
                 if new is not None:
                     data = new
                     changed += 1
@@ -92,10 +109,12 @@ def convert(src, dst):
 
 if __name__ == "__main__":
     src_dir, dst_dir = sys.argv[1], sys.argv[2]
+    orig_dir = sys.argv[3] if len(sys.argv) > 3 else None
     os.makedirs(dst_dir, exist_ok=True)
     for f in sorted(os.listdir(src_dir)):
         if f.endswith(".zip"):
-            c, t = convert(os.path.join(src_dir, f), os.path.join(dst_dir, f))
+            c, t = convert(os.path.join(src_dir, f), os.path.join(dst_dir, f),
+                           os.path.join(orig_dir, f) if orig_dir else None)
             print("%-14s %5d of %5d files scaled  %6.1f -> %6.1f MB" % (
                 f, c, t, os.path.getsize(os.path.join(src_dir, f)) / 1e6,
                 os.path.getsize(os.path.join(dst_dir, f)) / 1e6))

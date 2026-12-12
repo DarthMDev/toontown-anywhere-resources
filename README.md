@@ -18,5 +18,6 @@ The packs in `main` are the 256 px set: every texture longer than 256 px on its 
 down to 256 px (ratio kept, alpha companions `name_a.rgb` scaled with their picture). The shticker book map
 and the Pick a Toon screen (sky backdrop, background, panel sheets) stay at full size. Made by
 `downscale_textures.py` from the full-size packs (commit 07d4921, the 5x set), with everything else in each
-pack copied unchanged and the same file lists. To get the full-size set back, check out the packs from 07d4921.
+pack copied unchanged and the same file lists. Any texture that was already over 256 px in the original packs
+(commit d646d29) is put back exactly as the original had it: pass the original packs as the third argument. To get the full-size set back, check out the packs from 07d4921.
 (An earlier 128 px set, commit a0d57b4, was too soft for the Pick a Toon screen.)
