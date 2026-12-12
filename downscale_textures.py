@@ -1,8 +1,8 @@
-"""Make the 128 px texture packs.
+"""Make the 256 px texture packs.
 
-Every texture (jpg / rgb / rgba / png) whose longest side is over 128 px is scaled down so the
-longest side is 128 px (the other side keeps its ratio). Smaller textures are untouched. The shticker book map
-stays at full size (KEEP_FULL below). Alpha companions (name_a.rgb) follow the same rule as
+Every texture (jpg / rgb / rgba / png) whose longest side is over 256 px is scaled down so the
+longest side is 256 px (the other side keeps its ratio). Smaller textures are untouched. The shticker book map and the Pick a Toon
+screen stay at full size (KEEP_FULL below). Alpha companions (name_a.rgb) follow the same rule as
 their picture, so the pair keeps matching sizes. Everything else in a pack (models, sounds, DNA)
 is copied as it is, in the same order, with the same compression.
 
@@ -18,13 +18,21 @@ import zipfile
 
 from PIL import Image
 
-MAX_SIDE = 128
+MAX_SIDE = 256
 EXTS = (".jpg", ".rgb", ".rgba", ".png")
 
-# Textures that keep their full resolution: the shticker book map. Matched on the file name
-# without folder, extension or "_a" alpha suffix.
+# Textures that keep their full resolution: the shticker book map and the Pick a Toon screen
+# (sky backdrop, background and panel sheets). Matched on the file name without folder,
+# extension or "_a" alpha suffix, lower case.
 KEEP_FULL = {
     "toontown_map",
+    "pat_sky_backdrop",
+    "tt_t_gui_pat_background",
+    "pickatoon_palette_4amla_1",
+    "pickatoon_palette_4amla_2",
+    "av-chooser_fnlbg",
+    "av-chooser_square_up",
+    "background",
 }
 
 
