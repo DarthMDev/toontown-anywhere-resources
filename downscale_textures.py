@@ -8,8 +8,9 @@ is copied as it is, in the same order, with the same compression.
 
     python downscale_textures.py <folder with the full-size packs> <output folder> [<folder with the original packs>]
 
-With the third argument, any texture that was already over 256 px in the original packs is put back
-exactly as it was in the original (so nothing the original game shipped large is shrunk).
+With the third argument, any texture that was already over 256 px in the original packs keeps the
+size it had there: the current texture is scaled to the original's size (the original file is used if
+the current one is smaller), so nothing the original game shipped large is shrunk below that.
 
 The output folder gets the same file names. Run it on the full-size packs; running it on its own
 output changes nothing.
@@ -75,16 +76,38 @@ def shrink(name, data):
     return buf.getvalue()
 
 
-def original_big(orig, name):
-    """The original file's bytes if it was over MAX_SIDE px there, else None."""
+def original_big(orig, name, data):
+    """For a texture that was over MAX_SIDE px in the original packs: the bytes to use. That is the
+    current texture scaled to the original's size (so the newer art stays, at the size the
+    original had), or the original file itself if the current one is smaller than the original.
+    Returns None when the texture was not over MAX_SIDE in the original."""
     if orig is None or name not in orig.namelist() or os.path.splitext(name)[1].lower() not in EXTS:
         return None
-    data = orig.read(name)
+    odata = orig.read(name)
     try:
+        osize = Image.open(io.BytesIO(odata)).size
+        if max(osize) <= MAX_SIDE:
+            return None
         im = Image.open(io.BytesIO(data))
-        return data if max(im.size) > MAX_SIDE else None
+        im.load()
     except Exception:
         return None
+    if im.size == osize:
+        return data
+    if im.size[0] < osize[0] or im.size[1] < osize[1]:
+        return odata
+    ext = os.path.splitext(name)[1].lower()
+    if im.mode == "P":
+        im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+    out = im.resize(osize, Image.LANCZOS)
+    buf = io.BytesIO()
+    if ext == ".jpg":
+        out.convert("RGB").save(buf, "JPEG", quality=92, subsampling=0)
+    elif ext == ".png":
+        out.save(buf, "PNG", optimize=True)
+    else:
+        out.save(buf, "SGI")
+    return buf.getvalue()
 
 
 def convert(src, dst, orig_path=None):
@@ -95,7 +118,7 @@ def convert(src, dst, orig_path=None):
             data = zin.read(info.filename)
             total += 1
             if not info.is_dir() and not keep_full(info.filename):
-                back = original_big(orig, info.filename)
+                back = original_big(orig, info.filename, data)
                 new = back if back is not None else shrink(info.filename, data)
                 if new is not None:
                     data = new
