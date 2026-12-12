@@ -1,0 +1,93 @@
+"""Make the 128 px texture packs.
+
+Every texture (jpg / rgb / rgba / png) whose longest side is over 128 px is scaled down so the
+longest side is 128 px (the other side keeps its ratio). Smaller textures are untouched. The shticker book map
+stays at full size (KEEP_FULL below). Alpha companions (name_a.rgb) follow the same rule as
+their picture, so the pair keeps matching sizes. Everything else in a pack (models, sounds, DNA)
+is copied as it is, in the same order, with the same compression.
+
+    python downscale_textures.py <folder with the full-size packs> <output folder>
+
+The output folder gets the same file names. Run it on the full-size packs; running it on its own
+output changes nothing.
+"""
+import io
+import os
+import sys
+import zipfile
+
+from PIL import Image
+
+MAX_SIDE = 128
+EXTS = (".jpg", ".rgb", ".rgba", ".png")
+
+# Textures that keep their full resolution: the shticker book map. Matched on the file name
+# without folder, extension or "_a" alpha suffix.
+KEEP_FULL = {
+    "toontown_map",
+}
+
+
+def keep_full(name):
+    base = os.path.splitext(os.path.basename(name))[0].lower()
+    if base.endswith("_a"):
+        base = base[:-2]
+    return base in KEEP_FULL
+
+
+def shrink(name, data):
+    """Returns new bytes for a texture, or None to keep the file as it is."""
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in EXTS or keep_full(name):
+        return None
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception:
+        return None                                  # a format Pillow cannot read: leave it alone
+    w, h = im.size
+    m = max(w, h)
+    if m <= MAX_SIDE:
+        return None
+    s = MAX_SIDE / float(m)
+    size = (max(1, int(round(w * s))), max(1, int(round(h * s))))
+    if im.mode == "P":
+        im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+    out = im.resize(size, Image.LANCZOS)
+    buf = io.BytesIO()
+    if ext == ".jpg":
+        out.convert("RGB").save(buf, "JPEG", quality=92, subsampling=0)
+    elif ext == ".png":
+        out.save(buf, "PNG", optimize=True)
+    else:
+        out.save(buf, "SGI")
+    return buf.getvalue()
+
+
+def convert(src, dst):
+    changed = total = 0
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            total += 1
+            if not info.is_dir():
+                new = shrink(info.filename, data)
+                if new is not None:
+                    data = new
+                    changed += 1
+            zi = zipfile.ZipInfo(info.filename, info.date_time)
+            zi.compress_type = info.compress_type
+            zi.external_attr = info.external_attr
+            zout.writestr(zi, data)
+    return changed, total
+
+
+if __name__ == "__main__":
+    src_dir, dst_dir = sys.argv[1], sys.argv[2]
+    os.makedirs(dst_dir, exist_ok=True)
+    for f in sorted(os.listdir(src_dir)):
+        if f.endswith(".zip"):
+            c, t = convert(os.path.join(src_dir, f), os.path.join(dst_dir, f))
+            print("%-14s %5d of %5d files scaled  %6.1f -> %6.1f MB" % (
+                f, c, t, os.path.getsize(os.path.join(src_dir, f)) / 1e6,
+                os.path.getsize(os.path.join(dst_dir, f)) / 1e6))
