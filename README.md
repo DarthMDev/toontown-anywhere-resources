@@ -22,3 +22,11 @@ pack copied unchanged and the same file lists. Any texture that was already over
 (commit d646d29) keeps the size it had there (the current texture scaled to the original's size, or the original file when the
 current one is smaller): pass the original packs as the third argument. To get the full-size set back, check out the packs from 07d4921.
 (An earlier 128 px set, commit a0d57b4, was too soft for the Pick a Toon screen.)
+
+
+## Original textures (live)
+
+The packs are the original Open Toontown textures again, as they were in `d646d29`: every contributor addition stays (Darth's
+Lawbot field offices, MissPickles' phase_4 update, MildMikeX's holiday cosmetics, the angel wings) and the shticker book map
+(`phase_3.5/maps/toontown_map` and its alpha) stays at 1024 px. Nothing else is upscaled or downscaled.
+The 256 px set is commit `3ae0b07`, the 128 px set `a0d57b4`, the 5x set `07d4921`; `downscale_textures.py` still rebuilds those.
