@@ -39,8 +39,11 @@ from PIL import Image, ImageChops, ImageStat
 OT_REV = "8d88e9c"      # the first commit: Open Toontown's own resources
 GREMZY_REV = "f94fb65"  # holds Gremzy's remastered chat button sheets
 BASE_REV = "f269620"  # main before the restoration set (Open Toontown plus the contributor additions)
-SHARP_SCALE = 2
+SHARP_SCALE = 2          # most chat button / tree pictures are kept at twice our size ...
+SHARP_SMALL_SCALE = 4    # ... the small ones (128 px or less on the long side) at four times
 SHARP_CAP = 512
+HOOD_CAP = 1024          # pictures only one neighbourhood draws with may go up to this, others to SHARP_CAP
+HOOD_WORDS = ("safezone", "streets_palette", "melody_land", "daisys_garden", "dreamland", "donalds_dock", "burrrgh")
 
 MAD_MAX = 14.0
 BLOCK_MAX = 40.0
@@ -175,8 +178,13 @@ def main(src_dir, out_dir, chat_zip=None):
             s_cmp = s_small
             tsz = osz
             if os.path.basename(n).lower() in sharp:
-                fx = min(SHARP_SCALE, SHARP_CAP / osz[0], ssz[0] / osz[0])
-                fy = min(SHARP_SCALE, SHARP_CAP / osz[1], ssz[1] / osz[1])
+                bn = os.path.basename(n).lower()
+                cap = HOOD_CAP if any(w in bn for w in HOOD_WORDS) else SHARP_CAP
+                scale = SHARP_SMALL_SCALE if max(osz) <= 128 else SHARP_SCALE
+                if cap == HOOD_CAP:
+                    scale = max(scale, 4)
+                fx = min(scale, cap / osz[0], ssz[0] / osz[0])
+                fy = min(scale, cap / osz[1], ssz[1] / osz[1])
                 if fx > 1 or fy > 1:
                     tsz = (round(osz[0] * max(fx, 1)), round(osz[1] * max(fy, 1)))
             if has_a:
@@ -219,7 +227,7 @@ def main(src_dir, out_dir, chat_zip=None):
                 plan[an] = rgb_bytes(out_alpha)
             if tsz != osz:
                 sharp_done.add(n)
-                stats["chat button / tree pictures kept at twice our size"] += 1
+                stats["chat button / tree pictures kept larger than our size"] += 1
             else:
                 stats["pictures from restoration, at our size"] += 1
                 if ssz != osz:
