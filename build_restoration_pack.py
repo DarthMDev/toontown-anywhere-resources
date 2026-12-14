@@ -18,7 +18,7 @@ compared with our picture (alpha included) and with every 1/16th tile of it, so 
 different layout, or a tile that carries extra art such as classic characters, keeps our texture.
 A source that is smaller than ours is never scaled up; ours is kept.
 
-    python build_restoration_pack.py <restoration jpg folder> <output folder>
+    python build_restoration_pack.py <restoration jpg folder> <output folder> [<zip with the round chat buttons>]
 
 Run it from the repository folder. Packs are written ZIP_STORED with the same file lists, order and
 file dates as main.
@@ -36,16 +36,11 @@ from collections import Counter
 
 from PIL import Image, ImageChops, ImageStat
 
-import chat_button_art
-
 OT_REV = "8d88e9c"      # the first commit: Open Toontown's own resources
 GREMZY_REV = "f94fb65"  # holds Gremzy's remastered chat button sheets
 BASE_REV = "f269620"  # main before the restoration set (Open Toontown plus the contributor additions)
 SHARP_SCALE = 2
 SHARP_CAP = 512
-# a sheet the restoration has no bigger version of; it is enlarged with a smooth filter, and the three round chat buttons on it
-# are drawn again from scratch at that size (chat_button_art.py), because a phone draws them about 130 px wide
-ENLARGE = {"gamegui_palette_4alla_3.jpg": 4}
 
 MAD_MAX = 14.0
 BLOCK_MAX = 40.0
@@ -57,6 +52,14 @@ CHAT = {
     "phase_3/maps/phase_3_palette_4alla_1_a.rgb",
     "phase_3.5/maps/gamegui_palette_2tlla_1.jpg",
     "phase_3.5/maps/gamegui_palette_2tlla_1_a.rgb",
+}
+
+
+# the three round chat buttons (and their alpha mask) come from this zip when it is given as the third argument
+CHAT_ZIP_PREFIX = "Resources-Upscaled-4x/"
+CHAT_ZIP_FILES = {
+    "phase_3.5/maps/gamegui_palette_4alla_3.jpg",
+    "phase_3.5/maps/gamegui_palette_4alla_3_a.rgb",
 }
 
 
@@ -101,11 +104,13 @@ def decoded_mb(size):
     return size[0] * size[1] * 4 * 4 / 3 / 1e6
 
 
-def main(src_dir, out_dir):
+def main(src_dir, out_dir, chat_zip=None):
+    chat_zf = zipfile.ZipFile(chat_zip) if chat_zip else None
     os.makedirs(out_dir, exist_ok=True)
     packs = sorted(f for f in os.listdir(".") if f.endswith(".zip"))
     stats = Counter()
     skipped = Counter()
+    sharp_skips = []
     notes = []
     mem_before = mem_after = 0.0
     sizes_ok = True
@@ -125,6 +130,10 @@ def main(src_dir, out_dir):
                 plan[n] = gz.read(n)
                 stats["chat button files from Gremzy"] += 1
                 continue
+            if chat_zf is not None and n in CHAT_ZIP_FILES:
+                plan[n] = chat_zf.read(CHAT_ZIP_PREFIX + n)
+                stats["round chat button files from the downloads zip"] += 1
+                continue
             if n in BOOK_MAP:
                 sp = os.path.join(src_dir, n)
                 if os.path.exists(sp):
@@ -135,28 +144,28 @@ def main(src_dir, out_dir):
                 continue
             # contributor edits to an Open Toontown file are theirs, never overwritten
             if hashlib.md5(base.read(n)).digest() != hashlib.md5(ot.read(n)).digest():
-                skipped["edited by a contributor"] += 1
+                skipped["edited by a contributor"] += 1; sharp_skips.append((n, "edited by a contributor"))
                 continue
             sp = os.path.join(src_dir, n)
             if not os.path.exists(sp):
-                skipped["no restoration file"] += 1
+                skipped["no restoration file"] += 1; sharp_skips.append((n, "no restoration file"))
                 continue
             try:
                 o_img = Image.open(io.BytesIO(ot.read(n))).convert("RGB")
                 s_img = Image.open(sp).convert("RGB")
             except Exception:
-                skipped["unreadable"] += 1
+                skipped["unreadable"] += 1; sharp_skips.append((n, "unreadable"))
                 continue
             osz, ssz = o_img.size, s_img.size
             if ssz[0] < osz[0] or ssz[1] < osz[1]:
-                skipped["restoration is smaller, kept ours"] += 1
+                skipped["restoration is smaller, kept ours"] += 1; sharp_skips.append((n, "restoration is smaller, kept ours"))
                 continue
             # the restoration sometimes redraws a sheet with other proportions but the same picture (the tree top is
             # 128x128 here and 256x512 there); for the chat button and tree textures that is squeezed to our shape,
             # and the same comparisons below still have to pass
             if (abs(ssz[0] / ssz[1] - osz[0] / osz[1]) > RATIO_TOL * osz[0] / osz[1]
                     and os.path.basename(n).lower() not in sharp):
-                skipped["different proportions"] += 1
+                skipped["different proportions"] += 1; sharp_skips.append((n, "different proportions"))
                 continue
             an = n[:-4] + "_a.rgb"
             has_a = an in names and an in ot_names
@@ -165,10 +174,7 @@ def main(src_dir, out_dir):
             s_small = s_img.resize(osz, Image.LANCZOS)
             s_cmp = s_small
             tsz = osz
-            enlarge = ENLARGE.get(os.path.basename(n).lower(), 0)
-            if enlarge:
-                tsz = (osz[0] * enlarge, osz[1] * enlarge)
-            elif os.path.basename(n).lower() in sharp:
+            if os.path.basename(n).lower() in sharp:
                 fx = min(SHARP_SCALE, SHARP_CAP / osz[0], ssz[0] / osz[0])
                 fy = min(SHARP_SCALE, SHARP_CAP / osz[1], ssz[1] / osz[1])
                 if fx > 1 or fy > 1:
@@ -176,16 +182,16 @@ def main(src_dir, out_dir):
             if has_a:
                 ap = os.path.join(src_dir, an)
                 if not os.path.exists(ap):
-                    skipped["alpha mask missing in restoration"] += 1
+                    skipped["alpha mask missing in restoration"] += 1; sharp_skips.append((n, "alpha mask missing in restoration"))
                     continue
                 try:
                     s_alpha = Image.open(ap).convert("L")
                     o_alpha = Image.open(io.BytesIO(ot.read(an))).convert("L")
                 except Exception:
-                    skipped["alpha unreadable"] += 1
+                    skipped["alpha unreadable"] += 1; sharp_skips.append((n, "alpha unreadable"))
                     continue
                 if s_alpha.size != ssz or o_alpha.size != osz:
-                    skipped["alpha size differs"] += 1
+                    skipped["alpha size differs"] += 1; sharp_skips.append((n, "alpha size differs"))
                     continue
                 grey = Image.new("RGB", osz, (128, 128, 128))
                 o_cmp = Image.composite(o_img, grey, o_alpha)
@@ -194,16 +200,20 @@ def main(src_dir, out_dir):
             mad = sum(ImageStat.Stat(diff).mean) / 3
             bw, bh = max(1, osz[0] // 16), max(1, osz[1] // 16)
             blk = max(diff.convert("L").resize((bw, bh), Image.BOX).getdata())
-            if mad > MAD_MAX:
-                skipped["layout differs"] += 1
+            # a tree the restoration has redrawn (other colours and leaves) still fits our model when its outline, the alpha
+            # mask, lines up; the colour comparison is then skipped for it
+            tree_redrawn = False
+            if (mad > MAD_MAX or blk > BLOCK_MAX) and has_a and os.path.basename(n).lower() in sharp and "tree" in os.path.basename(n).lower():
+                a_diff = ImageChops.difference(o_alpha, s_alpha.resize(osz, Image.LANCZOS))
+                tree_redrawn = ImageStat.Stat(a_diff).mean[0] <= MAD_MAX
+            if mad > MAD_MAX and not tree_redrawn:
+                skipped["layout differs"] += 1; sharp_skips.append((n, "layout differs"))
                 continue
-            if blk > BLOCK_MAX:
-                skipped["a tile differs (extra art)"] += 1
+            if blk > BLOCK_MAX and not tree_redrawn:
+                skipped["a tile differs (extra art)"] += 1; sharp_skips.append((n, "a tile differs (extra art)"))
                 continue
             out_img = s_img.resize(tsz, Image.LANCZOS) if tsz != ssz else s_img
             out_alpha = (s_alpha.resize(tsz, Image.LANCZOS) if tsz != ssz else s_alpha) if has_a else None
-            if enlarge and has_a:
-                out_img, out_alpha = chat_button_art.redraw(out_img, out_alpha)
             plan[n] = jpg_bytes(out_img)
             if has_a:
                 plan[an] = rgb_bytes(out_alpha)
@@ -240,7 +250,7 @@ def main(src_dir, out_dir):
                 continue
             mem_before += decoded_mb(b_sz)
             mem_after += decoded_mb(a_sz)
-            if i.filename in plan and i.filename not in BOOK_MAP and i.filename not in CHAT and i.filename not in sharp_done and a_sz != b_sz:
+            if i.filename in plan and i.filename not in BOOK_MAP and i.filename not in CHAT and i.filename not in CHAT_ZIP_FILES and i.filename not in sharp_done and a_sz != b_sz:
                 sizes_ok = False
                 notes.append("SIZE MISMATCH " + i.filename)
         print("wrote", pack, round(os.path.getsize(out) / 1e6, 1), "MB", "(%d files replaced)" % len(plan))
@@ -255,8 +265,11 @@ def main(src_dir, out_dir):
     print("every swapped picture is at Open Toontown's size, apart from the chat button / tree ones:", sizes_ok)
     for m in notes:
         print(m)
+    for sn, why in sharp_skips:
+        if os.path.basename(sn).lower() in sharp:
+            print("  tree/chat texture kept at our size: %-70s %s" % (sn, why))
     json.dump({"stats": stats, "skipped": skipped}, open(os.path.join(out_dir, "build_report.json"), "w"))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
