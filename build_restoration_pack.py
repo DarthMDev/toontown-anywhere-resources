@@ -34,15 +34,17 @@ import sys
 import zipfile
 from collections import Counter
 
-from PIL import Image, ImageChops, ImageFilter, ImageStat
+from PIL import Image, ImageChops, ImageStat
+
+import chat_button_art
 
 OT_REV = "8d88e9c"      # the first commit: Open Toontown's own resources
 GREMZY_REV = "f94fb65"  # holds Gremzy's remastered chat button sheets
 BASE_REV = "f269620"  # main before the restoration set (Open Toontown plus the contributor additions)
 SHARP_SCALE = 2
 SHARP_CAP = 512
-# a sheet the restoration has no bigger version of; it is enlarged with a smooth filter instead (no new detail, but the
-# round chat buttons stop looking blocky when a phone draws them large)
+# a sheet the restoration has no bigger version of; it is enlarged with a smooth filter, and the three round chat buttons on it
+# are drawn again from scratch at that size (chat_button_art.py), because a phone draws them about 130 px wide
 ENLARGE = {"gamegui_palette_4alla_3.jpg": 4}
 
 MAD_MAX = 14.0
@@ -199,11 +201,12 @@ def main(src_dir, out_dir):
                 skipped["a tile differs (extra art)"] += 1
                 continue
             out_img = s_img.resize(tsz, Image.LANCZOS) if tsz != ssz else s_img
-            if enlarge:
-                out_img = out_img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2))
+            out_alpha = (s_alpha.resize(tsz, Image.LANCZOS) if tsz != ssz else s_alpha) if has_a else None
+            if enlarge and has_a:
+                out_img, out_alpha = chat_button_art.redraw(out_img, out_alpha)
             plan[n] = jpg_bytes(out_img)
             if has_a:
-                plan[an] = rgb_bytes(s_alpha.resize(tsz, Image.LANCZOS) if tsz != ssz else s_alpha)
+                plan[an] = rgb_bytes(out_alpha)
             if tsz != osz:
                 sharp_done.add(n)
                 stats["chat button / tree pictures kept at twice our size"] += 1
