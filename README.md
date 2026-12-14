@@ -15,7 +15,7 @@ Our own additions (holiday cosmetics, the Lawbot Field Office, the redrawn Fish 
 ## Restoration set at Open Toontown sizes (live)
 
 The packs are the Toontown Texture Restoration textures scaled down to the size Open Toontown's own file has
-(about 1,470 textures). The pictures every tree model draws with are kept bigger than Open Toontown's: four times its size when it is 128 px or less on the long side, otherwise twice (up to 512 px, or up to 1024 px for sheets only one neighbourhood uses), never past what the restoration has. The sheet with the three round chat buttons, `gamegui_palette_4alla_3` (512 px, with its alpha mask), comes from the `Resources-Upscaled-4x` zip instead, because the restoration has no bigger version of it. Together that adds about 130 MB of decoded texture memory across the whole game, spread over the neighbourhoods. Built by `build_restoration_pack.py`. The previous original-texture packs are commit `f269620`.
+(about 1,470 textures). The pictures that toons (heads, bodies, clothes), the menus and HUD (`models/gui`) and every tree model draw with are kept bigger than Open Toontown's: four times its size when it is 128 px or less on the long side, otherwise twice (up to 512 px, or up to 1024 px for sheets only one neighbourhood uses), never past what the restoration has. The sheet with the three round chat buttons, `gamegui_palette_4alla_3` (512 px, with its alpha mask), comes from the `Resources-Upscaled-4x` zip instead, because the restoration has no bigger version of it. Together that adds about 350 MB of decoded texture memory across the whole game (a scene loads only a part of it). Built by `build_restoration_pack.py`. The previous original-texture packs are commit `f269620`.
 
 ## 256 px textures (previous)
 

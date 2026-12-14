@@ -5,7 +5,7 @@ Starts from the packs in main (Open Toontown's textures plus the contributor add
   * every texture that is still exactly Open Toontown's own file is replaced by the matching
     picture from the Toontown Texture Restoration project (master, jpg/), scaled DOWN to the size
     Open Toontown's file has, so nothing gets bigger in memory;
-  * textures that the chat buttons and every tree model draw with are kept at twice Open Toontown's
+  * textures that toons (heads, bodies, clothes), the menus and HUD (models/gui), the chat buttons and every tree model draw with are kept at twice Open Toontown's
     size (never over 512 px on the long side) instead, because at Open Toontown's size they look soft
     on a phone;
   * the shticker book map (toontown_map + alpha) is the restoration file at full size;
@@ -102,6 +102,33 @@ def sharp_textures():
                 names.add(os.path.basename(m.decode()).lower())
     return names
 
+TOON_MODEL = re.compile(r"^(tt_a_chr|avatar-|(bear|cat|duck|horse|monkey|mouse|pig|rabbit)-heads|dog(LL|MM|SS)_|dog-lashes)")
+
+
+def toon_and_hud_textures():
+    """Names (lower case) of the pictures that toons (heads, bodies, clothes) and the menus and HUD (models/gui) draw with."""
+    names = set()
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "toon_clothing_textures.txt"), encoding="utf8") as f:
+        names.update(line.strip().lower() for line in f if line.strip())
+    for pack in sorted(f for f in os.listdir(".") if f.endswith(".zip")):
+        z = git_zip(BASE_REV, pack)
+        for n in z.namelist():
+            low = n.lower()
+            base = os.path.basename(low)
+            if not low.endswith(".bam.pz"):
+                continue
+            toon = "/models/char/" in low and (TOON_MODEL.match(base) or base.endswith(("-clothes.bam.pz", "-clothes2.bam.pz", "-shirts.bam.pz")))
+            if not (toon or "/models/gui/" in low):
+                continue
+            try:
+                data = zlib.decompress(z.read(n))
+            except Exception:
+                continue
+            for m in re.findall(rb"[\w./-]*\.jpg", data):
+                names.add(os.path.basename(m.decode()).lower())
+    return names
+
 
 def decoded_mb(size):
     return size[0] * size[1] * 4 * 4 / 3 / 1e6
@@ -117,7 +144,7 @@ def main(src_dir, out_dir, chat_zip=None):
     notes = []
     mem_before = mem_after = 0.0
     sizes_ok = True
-    sharp = sharp_textures()
+    sharp = sharp_textures() | toon_and_hud_textures()
     sharp_done = set()
 
     for pack in packs:
